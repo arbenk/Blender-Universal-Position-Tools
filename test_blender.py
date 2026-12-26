@@ -170,6 +170,36 @@ opt.size = 5
 run('SIZE')
 assert abs(a.dimensions.z-5)<1e-5
 run('RESTORE')
+units = ctx.scene.unit_settings
+assert opt.size_unit == 'SCENE'
+for scale in (1.0, 0.01):
+    units.system = 'METRIC'
+    units.scale_length = scale
+    opt.size_unit = 'MM'
+    opt.display_size = 304.8
+    for key, value in [('CM',30.48), ('DM',3.048), ('M',.3048), ('KM',.0003048),
+                       ('IN',12), ('FT',1), ('YD',1/3), ('MI',1/5280)]:
+        opt.size_unit = key
+        assert math.isclose(opt.display_size,value,rel_tol=1e-5)
+    opt.size_unit = 'FT'
+    opt.display_size = 2
+    opt.proportional = False
+    run('SIZE',1)
+    assert math.isclose(a.dimensions.y, .6096/scale,rel_tol=1e-5)
+    assert abs(a.dimensions.x-2)<1e-5
+    run('RESTORE')
+    assert units.system == 'METRIC' and math.isclose(units.scale_length,scale,rel_tol=1e-6)
+units.system = 'IMPERIAL'
+opt.size_unit = 'CM'
+opt.display_size = 5
+opt.proportional = True
+run('SIZE',2)
+assert all(abs(v-5)<1e-5 for v in a.dimensions)
+run('RESTORE')
+units.scale_length = 1
+units.system = 'METRIC'
+opt.size_unit = 'SCENE'
+print('PASS: 9 custom units, scene scale, imperial, proportional and single axis')
 run('SWAP')
 check(a,(4,0,0))
 run('RESTORE')

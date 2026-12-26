@@ -13,6 +13,34 @@ PAGES = [('PLACE','放置','落地、紧贴与碰撞'), ('ALIGN','对齐','对�
 AXES = [(a,a,a) for a in 'XYZ']
 
 
+# Store one length in Blender units. Changing the display unit never rewrites it.
+LENGTH_UNITS = {
+    'MM': ('毫米 (mm)', 0.001),
+    'CM': ('厘米 (cm)', 0.01),
+    'DM': ('分米 (dm)', 0.1),
+    'M': ('米 (m)', 1.0),
+    'KM': ('千米 (km)', 1000.0),
+    'IN': ('英寸 (in)', 0.0254),
+    'FT': ('英尺 (ft)', 0.3048),
+    'YD': ('码 (yd)', 0.9144),
+    'MI': ('英里 (mi)', 1609.344),
+}
+
+
+def units_per_bu(options):
+    scene_units = options.id_data.unit_settings
+    scale = scene_units.scale_length if scene_units.system != 'NONE' else 1.0
+    return scale / LENGTH_UNITS.get(options.size_unit, ('', 1.0))[1]
+
+
+def read_length(options):
+    return options.size * units_per_bu(options)
+
+
+def write_length(options, value):
+    options.size = value / units_per_bu(options)
+
+
 class UPT_Options(bpy.types.PropertyGroup):
     page: EnumProperty(items=PAGES)
     space: EnumProperty(items=[('WORLD','世界','世界轴'), ('LOCAL','局部','移动用自身轴，整体旋转用激活物体轴')])
@@ -21,7 +49,13 @@ class UPT_Options(bpy.types.PropertyGroup):
     step: FloatProperty(name='步长', subtype='DISTANCE', default=.1, min=0)
     angle: FloatProperty(name='角度', subtype='ANGLE', default=math.pi/12, min=0)
     factor: FloatProperty(name='倍率', default=1.1, min=1.001)
-    size: FloatProperty(name='指定长度', subtype='DISTANCE', default=1, min=.000001)
+    size: FloatProperty(name='指定长度', subtype='DISTANCE', default=1, min=1e-12)
+    size_unit: EnumProperty(name='长度单位', description='只影响指定尺寸，不修改场景单位',
+        items=[('SCENE', '跟随场景', '按 Blender 场景单位显示和输入')] +
+              [(key, label, label) for key, (label, _) in LENGTH_UNITS.items()],
+        default='SCENE')
+    display_size: FloatProperty(name='指定长度', precision=6, min=0,
+                                get=read_length, set=write_length)
     proportional: BoolProperty(name='等比缩放', default=True)
     anchor: EnumProperty(name='定位点', items=[('ORIGIN','原点',''), ('CENTER','包围盒中心',''),
         ('BOTTOM','底面中心','世界最低点高度'), ('TOP','顶面中心','世界最高点高度')])
@@ -254,7 +288,8 @@ def draw(layout, context):
         button(row,'放大','SCALE')
         box = layout.box()
         box.label(text='指定物体尺寸')
-        box.prop(s,'size')
+        box.prop(s,'size_unit',text='单位')
+        box.prop(s,'size' if s.size_unit == 'SCENE' else 'display_size')
         box.prop(s,'proportional')
         row = box.row(align=True)
         for i,a in enumerate('XYZ'):
