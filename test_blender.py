@@ -221,6 +221,19 @@ assert b.matrix_world != sample
 opt.seed = 1
 run('RANDOM')
 assert b.matrix_world == sample
+assert not opt.random_seed and opt.seed == 1
+opt.random_seed = True
+for _ in range(12):
+    previous = opt.seed
+    run('RANDOM')
+    assert 0 <= opt.seed < 2**31 and opt.seed != previous
+last = opt.seed
+sample = b.matrix_world.copy()
 run('SNAP')
+assert opt.seed == last
+opt.random_seed = False
+run('RANDOM')
+assert opt.seed == last and b.matrix_world == sample
+print('PASS: automatic seed changes, fixed seed replay')
 print('PASS: steps, pivots, sizes, match, swap, anchors, cursor, layout, random, restore')
 module.unregister()

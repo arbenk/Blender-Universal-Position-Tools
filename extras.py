@@ -37,6 +37,8 @@ class UPT_Options(bpy.types.PropertyGroup):
     start: FloatProperty(name='起始角',subtype='ANGLE')
     reverse: BoolProperty(name='反向排序')
     from_record: BoolProperty(name="从记录重新随机", description="每次从已记录的变换开始，避免累积偏移")
+    random_seed: BoolProperty(name="随机种子", default=False,
+        description="每次点击随机变换时自动更换种子，取消勾选可固定当前种子")
     seed: IntProperty(name='种子',default=1,min=0)
     jitter: FloatVectorProperty(name='位置',default=(1,1,0),min=0,subtype='TRANSLATION')
     spin: FloatVectorProperty(name='旋转',default=(0,0,0),min=0,subtype='EULER')
@@ -103,7 +105,6 @@ class OBJECT_OT_upt_action(bpy.types.Operator):
         result = {}
         mean = sum((m.translation for m in old.values()),Vector())/len(objects)
         unit = Matrix.Identity(3)[k].copy()
-        rng = random.Random(s.seed)
 
         def warn(msg):
             self.report({'WARNING'},msg)
@@ -115,6 +116,11 @@ class OBJECT_OT_upt_action(bpy.types.Operator):
             for obj in objects:
                 data = obj.upt_record.values
                 old[obj] = Matrix([data[j:j+4] for j in range(0,16,4)])
+        if op == 'RANDOM':
+            if s.random_seed:
+                # 从非零偏移中抽取，确保新种子与上一次不同。
+                s.seed = (s.seed + random.randrange(1, 2**31)) % (2**31)
+            rng = random.Random(s.seed)
         if op == 'SAVE':
             for o,m in old.items():
                 o.upt_record.values = [v for row in m for v in row]
@@ -299,7 +305,7 @@ def draw(layout, context):
     elif s.page == 'RANDOM':
         box = layout.box()
         box.label(text='世界轴偏移范围（±）')
-        for prop in ('jitter','spin','variation','seed'):
+        for prop in ('jitter','spin','variation','random_seed','seed'):
             box.prop(s,prop)
         box.prop(s,'from_record')
         if not s.from_record:
