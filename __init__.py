@@ -1,5 +1,6 @@
 import bpy
 from .contact import contact
+from . import extras
 from bpy.types import Operator, Panel, PropertyGroup
 from bpy.props import BoolProperty, EnumProperty, FloatProperty, PointerProperty
 from mathutils import Vector
@@ -163,7 +164,7 @@ def find_farthest_pair(items, axis_mask=None):
 # 设置：使用 PropertyGroup，避免面板属性丢失
 # ============================================================
 
-class DGA_Settings(PropertyGroup):
+class UPT_Settings(PropertyGroup):
     collision_space: EnumProperty(name="坐标系", items=[
         ('GLOBAL', "世界", "沿世界轴移动"),
         ('LOCAL', "局部", "沿每个物体自己的局部轴移动")], default='GLOBAL')
@@ -261,9 +262,9 @@ class DGA_Settings(PropertyGroup):
 # 功能 1：放置地面
 # ============================================================
 
-class OBJECT_OT_dga_drop_to_ground(Operator):
+class OBJECT_OT_upt_drop_to_ground(Operator):
     """将逐个或整体最低点放到 Z=0"""
-    bl_idname = "object.dga_drop_to_ground"
+    bl_idname = "object.upt_drop_to_ground"
     bl_label = "放置地面"
     bl_options = {'REGISTER', 'UNDO'}
 
@@ -295,7 +296,7 @@ def place(operator, context, extreme):
     if not heights:
         operator.report({'WARNING'}, "没有可放置的几何体")
         return {'CANCELLED'}
-    if context.scene.dga_settings.keep_relative:
+    if context.scene.upt_settings.keep_relative:
         heights = dict.fromkeys(context.selected_objects, extreme(heights.values()))
     apply_moves({o: Vector((0, 0, -z)) for o, z in heights.items()})
     return {'FINISHED'}
@@ -323,9 +324,9 @@ def geometry(obj, graph, faces=True):
         evaluated.to_mesh_clear()
 
 
-class OBJECT_OT_dga_axis_collision(Operator):
+class OBJECT_OT_upt_axis_collision(Operator):
     """沿指定方向移动到最近的可见未选中表面，未命中则保持原位"""
-    bl_idname = "object.dga_axis_collision"
+    bl_idname = "object.upt_axis_collision"
     bl_label = "轴向碰撞"
     bl_options = {'REGISTER', 'UNDO'}
 
@@ -335,7 +336,7 @@ class OBJECT_OT_dga_axis_collision(Operator):
 
     def execute(self, context):
         graph = context.evaluated_depsgraph_get()
-        settings = context.scene.dga_settings
+        settings = context.scene.upt_settings
         sign, axis = settings.collision_direction
         k = "XYZ".index(axis)
         selected = set(context.selected_objects)
@@ -394,9 +395,9 @@ class OBJECT_OT_dga_axis_collision(Operator):
         return {'FINISHED'}
 
 
-class OBJECT_OT_dga_contact(Operator):
+class OBJECT_OT_upt_contact(Operator):
     """各自沿激活物体局部轴紧贴，无法接触时贴到包围盒边界"""
-    bl_idname = "object.dga_contact"
+    bl_idname = "object.upt_contact"
     bl_label = "紧贴"
     bl_options = {'REGISTER', 'UNDO'}
 
@@ -412,7 +413,7 @@ class OBJECT_OT_dga_contact(Operator):
             self.report({'WARNING'}, "移动父物体会带动目标，请先解除父子关系")
             return {'CANCELLED'}
         graph = context.evaluated_depsgraph_get()
-        settings = context.scene.dga_settings
+        settings = context.scene.upt_settings
         enabled = (settings.contact_x, settings.contact_y, settings.contact_z)
         if not any(enabled):
             self.report({'WARNING'}, "请至少选择一个紧贴轴")
@@ -464,9 +465,9 @@ class OBJECT_OT_dga_contact(Operator):
         return {'FINISHED'}
 
 
-class OBJECT_OT_dga_place_top(Operator):
+class OBJECT_OT_upt_place_top(Operator):
     """将逐个或整体最高点对齐到 Z=0"""
-    bl_idname = "object.dga_place_top"
+    bl_idname = "object.upt_place_top"
     bl_label = "顶端放置"
     bl_options = {'REGISTER', 'UNDO'}
 
@@ -483,7 +484,7 @@ class OBJECT_OT_dga_place_top(Operator):
 # ============================================================
 
 def get_align_context(context):
-    settings = context.scene.dga_settings
+    settings = context.scene.upt_settings
     active = context.active_object
     selected = context.selected_objects
     use_axes = (settings.align_x, settings.align_y, settings.align_z)
@@ -504,9 +505,9 @@ def get_align_context(context):
 # 功能 2：外贴合
 # ============================================================
 
-class OBJECT_OT_dga_touch_align(Operator):
+class OBJECT_OT_upt_touch_align(Operator):
     """让其他选中物体沿指定轴贴到激活物体外侧，边界间距为 0"""
-    bl_idname = "object.dga_touch_align"
+    bl_idname = "object.upt_touch_align"
     bl_label = "外贴合"
     bl_options = {'REGISTER', 'UNDO'}
 
@@ -580,7 +581,7 @@ class OBJECT_OT_dga_touch_align(Operator):
 # 功能 3：内码齐
 # ============================================================
 
-class OBJECT_OT_dga_inner_align(Operator):
+class OBJECT_OT_upt_inner_align(Operator):
     """
     自动内码齐。
 
@@ -596,7 +597,7 @@ class OBJECT_OT_dga_inner_align(Operator):
     - source 在 target 的负 Z 一侧：source 最低点 -> target 最低点
     - source 在 target 的正 Z 一侧：source 最高点 -> target 最高点
     """
-    bl_idname = "object.dga_inner_align"
+    bl_idname = "object.upt_inner_align"
     bl_label = "内码齐"
     bl_options = {'REGISTER', 'UNDO'}
 
@@ -676,9 +677,9 @@ class OBJECT_OT_dga_inner_align(Operator):
 # 功能 4：按参考点沿世界轴对齐
 # ============================================================
 
-class OBJECT_OT_dga_point_axis_align(Operator):
+class OBJECT_OT_upt_point_axis_align(Operator):
     """按所选参考点，将其他选中物体沿世界轴对齐到激活物体"""
-    bl_idname = "object.dga_point_axis_align"
+    bl_idname = "object.upt_point_axis_align"
     bl_label = "轴对齐"
     bl_options = {'REGISTER', 'UNDO'}
 
@@ -697,7 +698,7 @@ class OBJECT_OT_dga_point_axis_align(Operator):
         return context.mode == 'OBJECT'
 
     def execute(self, context):
-        settings = context.scene.dga_settings
+        settings = context.scene.upt_settings
         active = context.active_object
         selected = list(context.selected_objects)
 
@@ -752,7 +753,7 @@ class OBJECT_OT_dga_point_axis_align(Operator):
 # 功能 5：分散对齐
 # ============================================================
 
-class OBJECT_OT_dga_distribute(Operator):
+class OBJECT_OT_upt_distribute(Operator):
     """
     自动寻找选中物体中心距离最远的一对，以两者连线作为分散轴。
 
@@ -770,7 +771,7 @@ class OBJECT_OT_dga_distribute(Operator):
         则自动退回“包围盒中心点等距”排列，
         避免宽物体造成错误的负间隙计算。
     """
-    bl_idname = "object.dga_distribute"
+    bl_idname = "object.upt_distribute"
     bl_label = "分散对齐"
     bl_options = {'REGISTER', 'UNDO'}
 
@@ -779,7 +780,7 @@ class OBJECT_OT_dga_distribute(Operator):
         return context.mode == 'OBJECT'
 
     def execute(self, context):
-        settings = context.scene.dga_settings
+        settings = context.scene.upt_settings
         selected = list(context.selected_objects)
 
         if len(selected) < 2:
@@ -945,37 +946,44 @@ class OBJECT_OT_dga_distribute(Operator):
 # UI
 # ============================================================
 
-class WM_OT_dga_toggle_help(Operator):
+class WM_OT_upt_toggle_help(Operator):
     """使用方法：\n1. 放置地面/顶端放置分别将最低点/最高点对齐到世界 Z=0。\n2. 轴对齐可按质心点、包围盒中心点或原点，将物体沿世界 X/Y/Z 对齐到激活物体。\n3. 外贴合和内码齐以最后选中的激活物体为目标。\n4. 分散轴 X/Y/Z 全不选时自动使用最远两物体的连线；勾选后限制在所选世界轴。\n5. 均匀分散固定首尾，空间不足时按中心等距。"""
-    bl_idname = "wm.dga_toggle_help"
+    bl_idname = "wm.upt_toggle_help"
     bl_label = "使用方法"
     bl_options = {'INTERNAL'}
 
     def execute(self, context):
-        settings = context.scene.dga_settings
+        settings = context.scene.upt_settings
         settings.show_help = not settings.show_help
         return {'FINISHED'}
 
 
-class VIEW3D_PT_dga_panel(Panel):
-    bl_label = "放置 & 对齐"
-    bl_idname = "VIEW3D_PT_dga_panel"
+class VIEW3D_PT_upt_panel(Panel):
+    bl_label = "万能位置工具"
+    bl_idname = "VIEW3D_PT_upt_panel"
     bl_space_type = 'VIEW_3D'
     bl_region_type = 'UI'
-    bl_category = "对齐"
+    bl_category = "万能位置"
 
     def draw(self, context):
         layout = self.layout
-        settings = context.scene.dga_settings
+        settings = context.scene.upt_settings
 
+        page = extras.draw(layout, context)
+        if page == 'PLACE':
+            self.draw_place(layout, settings)
+        elif page == 'ALIGN':
+            self.draw_align(layout, settings)
+
+    def draw_place(self, layout, settings):
         # 放置地面
         box = layout.box()
         box.label(text="放置")
         box.prop(settings, "keep_relative")
         row = box.row(align=True)
         row.scale_y = 1.35
-        row.operator("object.dga_drop_to_ground", text="放置地面")
-        row.operator("object.dga_place_top", text="顶端放置")
+        row.operator("object.upt_drop_to_ground", text="放置地面")
+        row.operator("object.upt_place_top", text="顶端放置")
 
 
         box = layout.box()
@@ -983,7 +991,7 @@ class VIEW3D_PT_dga_panel(Panel):
         row = box.row(align=True)
         for axis in "xyz":
             row.prop(settings, "contact_" + axis, toggle=True)
-        box.operator("object.dga_contact")
+        box.operator("object.upt_contact")
         box.label(text="激活物体固定，其余各自紧贴")
 
         box = layout.box()
@@ -993,8 +1001,9 @@ class VIEW3D_PT_dga_panel(Panel):
             row = box.row(align=True)
             for axis in "XYZ":
                 row.prop_enum(settings, "collision_direction", sign + axis)
-        box.operator("object.dga_axis_collision")
+        box.operator("object.upt_axis_collision")
 
+    def draw_align(self, layout, settings):
         # 对齐
         box = layout.box()
         box.label(text="对齐")
@@ -1016,8 +1025,8 @@ class VIEW3D_PT_dga_panel(Panel):
         # 两个动作按钮
         action_row = box.row(align=True)
         action_row.scale_y = 1.35
-        action_row.operator("object.dga_touch_align", text="外贴合")
-        action_row.operator("object.dga_inner_align", text="内码齐")
+        action_row.operator("object.upt_touch_align", text="外贴合")
+        action_row.operator("object.upt_inner_align", text="内码齐")
 
         # 按物体参考点沿世界坐标轴对齐
         box = layout.box()
@@ -1027,7 +1036,7 @@ class VIEW3D_PT_dga_panel(Panel):
         axis_row.scale_y = 1.35
         for axis_name in "XYZ":
             op = axis_row.operator(
-                "object.dga_point_axis_align", text=axis_name
+                "object.upt_point_axis_align", text=axis_name
             )
             op.axis = axis_name
         if settings.point_align_mode == 'BOUNDS':
@@ -1057,11 +1066,11 @@ class VIEW3D_PT_dga_panel(Panel):
 
         row = box.row()
         row.scale_y = 1.35
-        row.operator("object.dga_distribute", text="分散对齐")
+        row.operator("object.upt_distribute", text="分散对齐")
 
         help_row = layout.row(align=True)
         help_row.alignment = 'RIGHT'
-        help_row.operator("wm.dga_toggle_help", text="", icon='QUESTION')
+        help_row.operator("wm.upt_toggle_help", text="", icon='QUESTION')
 
         if settings.show_help:
             info = layout.box()
@@ -1082,26 +1091,27 @@ class VIEW3D_PT_dga_panel(Panel):
 # ============================================================
 
 classes = (
-    DGA_Settings,
-    OBJECT_OT_dga_drop_to_ground,
-    OBJECT_OT_dga_place_top,
-    OBJECT_OT_dga_contact,
-    OBJECT_OT_dga_axis_collision,
-    OBJECT_OT_dga_touch_align,
-    OBJECT_OT_dga_inner_align,
-    OBJECT_OT_dga_point_axis_align,
-    OBJECT_OT_dga_distribute,
-    WM_OT_dga_toggle_help,
-    VIEW3D_PT_dga_panel,
+    UPT_Settings,
+    OBJECT_OT_upt_drop_to_ground,
+    OBJECT_OT_upt_place_top,
+    OBJECT_OT_upt_contact,
+    OBJECT_OT_upt_axis_collision,
+    OBJECT_OT_upt_touch_align,
+    OBJECT_OT_upt_inner_align,
+    OBJECT_OT_upt_point_axis_align,
+    OBJECT_OT_upt_distribute,
+    WM_OT_upt_toggle_help,
+    VIEW3D_PT_upt_panel,
 )
 
 
 def register():
+    extras.register()
     # PropertyGroup 必须先注册
-    bpy.utils.register_class(DGA_Settings)
+    bpy.utils.register_class(UPT_Settings)
 
     # 然后把设置挂到 Scene，保证 Panel 绘制时属性已经存在
-    bpy.types.Scene.dga_settings = PointerProperty(type=DGA_Settings)
+    bpy.types.Scene.upt_settings = PointerProperty(type=UPT_Settings)
 
     # 最后注册 Operators 和 Panel
     for cls in classes[1:]:
@@ -1112,10 +1122,11 @@ def unregister():
     for cls in reversed(classes[1:]):
         bpy.utils.unregister_class(cls)
 
-    if hasattr(bpy.types.Scene, "dga_settings"):
-        del bpy.types.Scene.dga_settings
+    if hasattr(bpy.types.Scene, "upt_settings"):
+        del bpy.types.Scene.upt_settings
 
-    bpy.utils.unregister_class(DGA_Settings)
+    bpy.utils.unregister_class(UPT_Settings)
+    extras.unregister()
 
 
 if __name__ == "__main__":

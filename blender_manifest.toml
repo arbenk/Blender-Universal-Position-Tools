@@ -1,9 +1,9 @@
 schema_version = "1.0.0"
 
-id = "drop_ground_align_tools"
-version = "1.10.0"
-name = "Drop to Ground & Align"
-tagline = "放置地面、轴向碰撞、紧贴、外贴合、内码齐与分散对齐"
+id = "universal_position_tools"
+version = "1.0.0"
+name = "万能位置工具"
+tagline = "精确变换、定位、贴合、轴向碰撞、排列与随机布局"
 maintainer = "OpenAI"
 type = "add-on"
 
