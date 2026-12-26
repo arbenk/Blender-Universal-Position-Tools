@@ -958,6 +958,37 @@ class WM_OT_upt_toggle_help(Operator):
         return {'FINISHED'}
 
 
+def refresh_workflow(self, context):
+    for window in context.window_manager.windows:
+        for area in window.screen.areas:
+            if area.type == 'VIEW_3D':
+                area.tag_redraw()
+
+
+class UPT_Preferences(bpy.types.AddonPreferences):
+    bl_idname = __package__
+
+    workflow: EnumProperty(
+        name="工作流",
+        items=[('SINGLE', "单页工作流", "在同一页显示所有工具，可独立折叠"),
+               ('MULTI', "多页工作流", "按页签切换工具")],
+        default='SINGLE', update=refresh_workflow)
+
+    def draw(self, context):
+        self.layout.row(align=True).prop(self, "workflow", expand=True)
+
+
+class VIEW3D_PT_upt_preferences(Panel):
+    bl_label = "万能位置工具设置"
+    bl_space_type = 'VIEW_3D'
+    bl_region_type = 'HEADER'
+    bl_ui_units_x = 14
+
+    def draw(self, context):
+        prefs = context.preferences.addons[__package__].preferences
+        self.layout.column(align=True).prop(prefs, "workflow", expand=True)
+
+
 class VIEW3D_PT_upt_panel(Panel):
     bl_label = "万能位置工具"
     bl_idname = "VIEW3D_PT_upt_panel"
@@ -965,15 +996,35 @@ class VIEW3D_PT_upt_panel(Panel):
     bl_region_type = 'UI'
     bl_category = "万能位置"
 
+    def draw_header(self, context):
+        self.layout.popover(panel="VIEW3D_PT_upt_preferences", text="", icon='PREFERENCES')
+
     def draw(self, context):
         layout = self.layout
-        settings = context.scene.upt_settings
+        prefs = context.preferences.addons[__package__].preferences
+        if prefs.workflow == 'MULTI':
+            extras.draw_tabs(layout, context)
+            page = context.scene.upt_options.page
+            self.draw_section(layout, context, page)
+            if page not in {'PLACE', 'ALIGN'}:
+                extras.draw_records(layout, context)
+            return
 
-        page = extras.draw(layout, context)
+        for key, label, _ in extras.PAGES:
+            header, body = layout.panel("upt_section_" + key, default_closed=False)
+            header.label(text=label)
+            if body is not None:
+                self.draw_section(body, context, key)
+        extras.draw_records(layout, context)
+
+    def draw_section(self, layout, context, page):
+        settings = context.scene.upt_settings
         if page == 'PLACE':
             self.draw_place(layout, settings)
         elif page == 'ALIGN':
             self.draw_align(layout, settings)
+        else:
+            extras.draw_section(layout, context, page)
 
     def draw_place(self, layout, settings):
         # 放置地面
@@ -1003,14 +1054,11 @@ class VIEW3D_PT_upt_panel(Panel):
                 row.prop_enum(settings, "collision_direction", sign + axis)
         box.operator("object.upt_axis_collision")
 
-    def draw_align(self, layout, settings):
-        # 对齐
         box = layout.box()
-        box.label(text="对齐")
+        box.label(text="外贴合与内码齐")
 
         # 轴选择：独立一整行，避免窄面板挤没
         axis_col = box.column(align=True)
-        axis_col.label(text="轴：")
         axis_row = axis_col.row(align=True)
         axis_row.prop(settings, "align_x", text="X", toggle=True)
         axis_row.prop(settings, "align_y", text="Y", toggle=True)
@@ -1018,7 +1066,6 @@ class VIEW3D_PT_upt_panel(Panel):
 
         # 坐标空间：独立一整行
         space_col = box.column(align=True)
-        space_col.label(text="坐标轴：")
         space_row = space_col.row(align=True)
         space_row.prop(settings, "align_space", expand=True)
 
@@ -1028,6 +1075,7 @@ class VIEW3D_PT_upt_panel(Panel):
         action_row.operator("object.upt_touch_align", text="外贴合")
         action_row.operator("object.upt_inner_align", text="内码齐")
 
+    def draw_align(self, layout, settings):
         # 按物体参考点沿世界坐标轴对齐
         box = layout.box()
         box.label(text="轴对齐")
@@ -1092,6 +1140,8 @@ class VIEW3D_PT_upt_panel(Panel):
 
 classes = (
     UPT_Settings,
+    UPT_Preferences,
+    VIEW3D_PT_upt_preferences,
     OBJECT_OT_upt_drop_to_ground,
     OBJECT_OT_upt_place_top,
     OBJECT_OT_upt_contact,

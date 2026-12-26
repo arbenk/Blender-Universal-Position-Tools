@@ -7,7 +7,7 @@ from bpy.props import (BoolProperty, EnumProperty, FloatProperty, FloatVectorPro
 from mathutils import Matrix, Vector
 
 
-PAGES = [('PLACE','放置','落地、紧贴与碰撞'), ('ALIGN','对齐','对齐与分散'),
+PAGES = [('PLACE','放置','落地、紧贴、碰撞、外贴合与内码齐'), ('ALIGN','对齐','对齐与分散'),
          ('STEP','变换','步进与匹配'), ('LOCATE','定位','锚点、游标与位置记录'),
          ('LAYOUT','排列','直线、网格、圆弧'), ('RANDOM','随机','可复现的随机变换')]
 AXES = [(a,a,a) for a in 'XYZ']
@@ -263,7 +263,7 @@ def button(row, label, action, index=0, sign=1):
     op.action, op.index, op.sign = action, index, sign
 
 
-def draw(layout, context):
+def draw_tabs(layout, context):
     s = context.scene.upt_options
     for group in (PAGES[:3], PAGES[3:]):
         row = layout.row(align=True)
@@ -271,7 +271,11 @@ def draw(layout, context):
         for key,label,_ in group:
             row.prop_enum(s,'page',key,text=label)
     layout.separator()
-    if s.page == 'STEP':
+
+
+def draw_section(layout, context, page):
+    s = context.scene.upt_options
+    if page == 'STEP':
         layout.row(align=True).prop(s,'space',expand=True)
         for field,action,label in [('step','MOVE','移动'),('angle','ROTATE','旋转')]:
             box = layout.box()
@@ -299,7 +303,7 @@ def draw(layout, context):
         row = box.row(align=True)
         for key,label in [('POS','位置'),('ROT','旋转'),('SCALE','缩放'),('SIZE','尺寸')]:
             button(row,label,'MATCH_'+key)
-    elif s.page == 'LOCATE':
+    elif page == 'LOCATE':
         box = layout.box()
         box.prop(s,'anchor')
         box.prop(s,'group')
@@ -321,7 +325,7 @@ def draw(layout, context):
             a,b = context.selected_objects
             d = (a.matrix_world.translation-b.matrix_world.translation).length
             box.label(text=f'原点距离  {d:.5g} BU')
-    elif s.page == 'LAYOUT':
+    elif page == 'LAYOUT':
         layout.row(align=True).prop(s,'mode',expand=True)
         box = layout.box()
         box.prop(s,'axis',text='方向' if s.mode=='LINE' else '平面法线')
@@ -337,7 +341,7 @@ def draw(layout, context):
                 box.prop(s,'rows')
         box.prop(s,'reverse',text='其余物体按名称倒序')
         button(box,'排列选中物体','ARRANGE')
-    elif s.page == 'RANDOM':
+    elif page == 'RANDOM':
         box = layout.box()
         box.label(text='世界轴偏移范围（±）')
         for prop in ('jitter','spin','variation','random_seed','seed'):
@@ -346,16 +350,18 @@ def draw(layout, context):
         if not s.from_record:
             box.label(text='每次基于当前位置叠加')
         button(box,'随机变换','RANDOM')
-    if s.page not in {'PLACE','ALIGN'}:
-        box = layout.box()
-        n = sum(o.upt_record.saved for o in context.selected_objects)
-        box.label(text=f'选中 {len(context.selected_objects)} 个 · 已记录 {n} 个')
-        row = box.row(align=True)
-        button(row,'记录变换','SAVE')
-        sub = row.row(align=True)
-        sub.enabled = n>0
-        button(sub,'恢复变换','RESTORE')
-    return s.page
+
+
+def draw_records(layout, context):
+    box = layout.box()
+    n = sum(o.upt_record.saved for o in context.selected_objects)
+    box.label(text=f'选中 {len(context.selected_objects)} 个 · 已记录 {n} 个')
+    row = box.row(align=True)
+    button(row,'记录变换','SAVE')
+    sub = row.row(align=True)
+    sub.enabled = n>0
+    button(sub,'恢复变换','RESTORE')
+
 
 
 def register():
