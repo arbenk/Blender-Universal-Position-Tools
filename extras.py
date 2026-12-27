@@ -118,7 +118,7 @@ def axes_for(k):
 
 class OBJECT_OT_upt_action(bpy.types.Operator):
     bl_idname = 'object.upt_action'
-    bl_label = '万能位置工具'
+    bl_label = '对齐'
     bl_options = {'REGISTER','UNDO'}
     action: StringProperty(options={'HIDDEN'})
     index: IntProperty(default=0,options={'HIDDEN'})

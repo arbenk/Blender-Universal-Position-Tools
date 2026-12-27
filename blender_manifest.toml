@@ -1,8 +1,8 @@
 schema_version = "1.0.0"
 
 id = "universal_position_tools"
-version = "1.0.4"
-name = "万能位置工具"
+version = "1.0.5"
+name = "对齐"
 tagline = "精确变换、定位、贴合、轴向碰撞、排列与随机布局"
 maintainer = "OpenAI"
 type = "add-on"

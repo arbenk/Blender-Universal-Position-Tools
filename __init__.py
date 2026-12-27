@@ -856,7 +856,7 @@ class UPT_Preferences(bpy.types.AddonPreferences):
 
 
 class VIEW3D_PT_upt_preferences(Panel):
-    bl_label = "万能位置工具设置"
+    bl_label = "对齐设置"
     bl_space_type = 'VIEW_3D'
     bl_region_type = 'HEADER'
     bl_ui_units_x = 14
@@ -867,11 +867,12 @@ class VIEW3D_PT_upt_preferences(Panel):
 
 
 class VIEW3D_PT_upt_panel(Panel):
-    bl_label = "万能位置工具"
+    bl_label = "对齐"
     bl_idname = "VIEW3D_PT_upt_panel"
     bl_space_type = 'VIEW_3D'
     bl_region_type = 'UI'
-    bl_category = "万能位置"
+    bl_category = "对齐"
+    bl_order = -1
 
     def draw_header(self, context):
         self.layout.popover(panel="VIEW3D_PT_upt_preferences", text="", icon='PREFERENCES')
