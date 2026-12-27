@@ -266,4 +266,41 @@ run('RANDOM')
 assert opt.seed == last and b.matrix_world == sample
 print('PASS: automatic seed changes, fixed seed replay')
 print('PASS: steps, pivots, sizes, match, swap, anchors, cursor, layout, random, restore')
+ops.select_all(action='SELECT')
+ops.delete()
+target = cube()
+target.scale = (3,3,3)
+left, right = cube(x=-9), cube(x=9)
+ops.select_all(action='SELECT')
+ctx.view_layer.objects.active = target
+settings.align_space = 'GLOBAL'
+settings.align_x, settings.align_y, settings.align_z = True, False, False
+for action, expected in [(ops.upt_touch_align,4), (ops.upt_inner_align,2)]:
+    left.location.x, right.location.x = -9, 9
+    for side in [1,-1,1]:
+        assert action() == {'FINISHED'}
+        check(left,(-side*expected,0,0))
+        check(right,(side*expected,0,0))
+        check(target,(0,0,0))
+right.select_set(False)
+left.scale.x = 5
+left.location.x = 12
+for expected in [-2,2,-2]:
+    ops.upt_inner_align()
+    check(left,(expected,0,0))
+left.scale.x = 3
+ops.upt_inner_align()
+ops.upt_inner_align()
+check(left,(0,0,0))
+settings.align_space = 'LOCAL'
+settings.align_z = True
+left.scale.x = 1
+target.rotation_euler.z = math.pi/2
+for action, distance in [(ops.upt_touch_align,4),(ops.upt_inner_align,2)]:
+    left.location = (0,10,-8)
+    for side in [1,-1,1]:
+        action()
+        check(left,(0,side*distance,-side*distance))
+        check(target,(0,0,0))
+print('PASS: alternating ends, multiple objects, equal and oversized sources, local multi-axis')
 module.unregister()

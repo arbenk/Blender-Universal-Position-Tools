@@ -59,42 +59,24 @@ def project_bounds(corners, axis_vec):
     return min_v, max_v, center_v
 
 
-def touching_delta(target_bounds, source_bounds):
-    """外贴合：保持 source 当前所在侧，让最近边界与 target 接触。"""
-    t_min, t_max, t_center = target_bounds
-    s_min, s_max, s_center = source_bounds
-
-    if s_center < t_center:
-        # source 位于 target 负方向：source.max -> target.min
-        return t_min - s_max
-    else:
-        # source 位于 target 正方向：source.min -> target.max
-        return t_max - s_min
-
-
-def inner_align_delta(target_bounds, source_bounds):
-    """
-    自动内码齐：
-
-    先像“外贴合”一样判断 source 当前位于 target 的哪一侧，
-    然后仍然选择 target 的最近端点，但把 source 的“远端/反方向端点”
-    对齐到这个 target 端点。
-
-    source 在 target 负方向：
-        source.min -> target.min
-
-    source 在 target 正方向：
-        source.max -> target.max
-
-    因此不需要手动选择正向 / 负向。
-    """
-    t_min, t_max, t_center = target_bounds
-    s_min, s_max, s_center = source_bounds
-
-    if s_center < t_center:
-        return t_min - s_min
-    else:
-        return t_max - s_max
+def placement_delta(target, source, inner):
+    """所有启用轴都已到位时，按实际重合的边界逐轴换端。"""
+    initial = Vector()
+    opposite = Vector()
+    aligned = True
+    for axis, bounds in target:
+        lo, hi, center = bounds
+        left, right, mid = project_bounds(source, axis)
+        negative = lo - (left if inner else right)
+        positive = hi - (right if inner else left)
+        # 内码齐时移动物体可能比目标大，不能通过中心判断已对齐的端点。
+        near, far = sorted((negative, positive), key=abs)
+        tolerance = 1e-6 * max(abs(lo), abs(hi), abs(left), abs(right), 1e-6)
+        if abs(near) > tolerance:
+            aligned = False
+            initial += axis * (negative if mid < center else positive)
+        opposite += axis * far
+    return opposite if aligned else initial
 
 
 def get_bbox_center(corners):
@@ -505,8 +487,43 @@ def get_align_context(context):
 # 功能 2：外贴合
 # ============================================================
 
+def place_at_end(operator, context, inner):
+    data, error = get_align_context(context)
+    if error:
+        operator.report({'WARNING'}, error)
+        return {'CANCELLED'}
+    settings, active, selected, use_axes = data
+    graph = context.evaluated_depsgraph_get()
+    corners = get_world_bbox_corners(active, graph)
+    if not corners:
+        operator.report({'WARNING'}, "激活物体没有可用的包围盒")
+        return {'CANCELLED'}
+    axes = get_reference_axes(active, settings.align_space)
+    target = [(axis, project_bounds(corners, axis))
+              for axis, enabled in zip(axes, use_axes) if enabled]
+    moves = {}
+    for obj in selected:
+        if obj == active:
+            continue
+        source = get_world_bbox_corners(obj, graph)
+        if source:
+            moves[obj] = placement_delta(target, source, inner)
+    if not moves:
+        operator.report({'WARNING'}, "没有可移动的非激活物体")
+        return {'CANCELLED'}
+    apply_moves({**moves, active: Vector()})
+    names = "".join(a for a, enabled in zip("XYZ", use_axes) if enabled)
+    space = "局部" if settings.align_space == 'LOCAL' else "全局"
+    skipped = len(selected) - len(moves) - 1
+    msg = f"{operator.bl_label} {len(moves)} 个物体到“{active.name}” · {space} {names}"
+    if skipped:
+        msg += f" · 跳过 {skipped} 个"
+    operator.report({'INFO'}, msg)
+    return {'FINISHED'}
+
+
 class OBJECT_OT_upt_touch_align(Operator):
-    """让其他选中物体沿指定轴贴到激活物体外侧，边界间距为 0"""
+    """贴到激活物体外侧，再次点击切换到另一端"""
     bl_idname = "object.upt_touch_align"
     bl_label = "外贴合"
     bl_options = {'REGISTER', 'UNDO'}
@@ -516,87 +533,11 @@ class OBJECT_OT_upt_touch_align(Operator):
         return context.mode == 'OBJECT'
 
     def execute(self, context):
-        data, error = get_align_context(context)
-        if error:
-            self.report({'WARNING'}, error)
-            return {'CANCELLED'}
+        return place_at_end(self, context, inner=False)
 
-        settings, active, selected, use_axes = data
-        depsgraph = context.evaluated_depsgraph_get()
-
-        target_corners = get_world_bbox_corners(active, depsgraph)
-        if not target_corners:
-            self.report({'WARNING'}, "激活物体没有可用的包围盒")
-            return {'CANCELLED'}
-
-        axes = get_reference_axes(active, settings.align_space)
-        target_bounds = [project_bounds(target_corners, axis) for axis in axes]
-
-        moved = 0
-        skipped = 0
-
-        for obj in selected:
-            if obj == active:
-                continue
-
-            source_corners = get_world_bbox_corners(obj, depsgraph)
-            if not source_corners:
-                skipped += 1
-                continue
-
-            delta_world = Vector((0.0, 0.0, 0.0))
-
-            for axis_index, enabled in enumerate(use_axes):
-                if not enabled:
-                    continue
-
-                axis_vec = axes[axis_index]
-                source_bounds = project_bounds(source_corners, axis_vec)
-                delta_scalar = touching_delta(
-                    target_bounds[axis_index],
-                    source_bounds,
-                )
-                delta_world += axis_vec * delta_scalar
-
-            translate_object_world(obj, delta_world)
-            moved += 1
-
-        if moved == 0:
-            self.report({'WARNING'}, "没有可移动的非激活物体")
-            return {'CANCELLED'}
-
-        axis_names = "".join(
-            name for name, enabled in zip(("X", "Y", "Z"), use_axes)
-            if enabled
-        )
-        space_name = "局部" if settings.align_space == 'LOCAL' else "全局"
-        msg = f"外贴合 {moved} 个物体到“{active.name}”；{space_name} {axis_names}"
-        if skipped:
-            msg += f"；跳过 {skipped} 个"
-        self.report({'INFO'}, msg)
-        return {'FINISHED'}
-
-
-# ============================================================
-# 功能 3：内码齐
-# ============================================================
 
 class OBJECT_OT_upt_inner_align(Operator):
-    """
-    自动内码齐。
-
-    逻辑与外贴合共用“判断 source 位于 target 哪一侧”的思路：
-
-    外贴合：
-        source 近端 -> target 最近端
-
-    内码齐：
-        source 远端（反方向端点） -> target 最近端
-
-    例如：
-    - source 在 target 的负 Z 一侧：source 最低点 -> target 最低点
-    - source 在 target 的正 Z 一侧：source 最高点 -> target 最高点
-    """
+    """与激活物体的同侧边界码齐，再次点击切换到另一端"""
     bl_idname = "object.upt_inner_align"
     bl_label = "内码齐"
     bl_options = {'REGISTER', 'UNDO'}
@@ -606,71 +547,7 @@ class OBJECT_OT_upt_inner_align(Operator):
         return context.mode == 'OBJECT'
 
     def execute(self, context):
-        data, error = get_align_context(context)
-        if error:
-            self.report({'WARNING'}, error)
-            return {'CANCELLED'}
-
-        settings, active, selected, use_axes = data
-        depsgraph = context.evaluated_depsgraph_get()
-
-        target_corners = get_world_bbox_corners(active, depsgraph)
-        if not target_corners:
-            self.report({'WARNING'}, "激活物体没有可用的包围盒")
-            return {'CANCELLED'}
-
-        axes = get_reference_axes(active, settings.align_space)
-        target_bounds = [project_bounds(target_corners, axis) for axis in axes]
-
-        moved = 0
-        skipped = 0
-
-        for obj in selected:
-            if obj == active:
-                continue
-
-            source_corners = get_world_bbox_corners(obj, depsgraph)
-            if not source_corners:
-                skipped += 1
-                continue
-
-            delta_world = Vector((0.0, 0.0, 0.0))
-
-            for axis_index, enabled in enumerate(use_axes):
-                if not enabled:
-                    continue
-
-                axis_vec = axes[axis_index]
-                source_bounds = project_bounds(source_corners, axis_vec)
-
-                delta_scalar = inner_align_delta(
-                    target_bounds[axis_index],
-                    source_bounds,
-                )
-                delta_world += axis_vec * delta_scalar
-
-            translate_object_world(obj, delta_world)
-            moved += 1
-
-        if moved == 0:
-            self.report({'WARNING'}, "没有可移动的非激活物体")
-            return {'CANCELLED'}
-
-        axis_names = "".join(
-            name for name, enabled in zip(("X", "Y", "Z"), use_axes)
-            if enabled
-        )
-        space_name = "局部" if settings.align_space == 'LOCAL' else "全局"
-
-        msg = (
-            f"内码齐 {moved} 个物体到“{active.name}”；"
-            f"{space_name} {axis_names}"
-        )
-        if skipped:
-            msg += f"；跳过 {skipped} 个"
-
-        self.report({'INFO'}, msg)
-        return {'FINISHED'}
+        return place_at_end(self, context, inner=True)
 
 
 # ============================================================
@@ -1055,7 +932,7 @@ class VIEW3D_PT_upt_panel(Panel):
         box.operator("object.upt_axis_collision")
 
         box = layout.box()
-        box.label(text="外贴合与内码齐")
+        box.label(text="外贴合与内码齐 · 再点换端")
 
         # 轴选择：独立一整行，避免窄面板挤没
         axis_col = box.column(align=True)
